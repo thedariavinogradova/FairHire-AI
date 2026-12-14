@@ -1,0 +1,18 @@
+error_type,gold_category,predicted_category,count
+missed,Masculine Coded,O,888
+missed,Feminine Coded,O,581
+spurious,O,Masculine Coded,205
+spurious,O,Feminine Coded,195
+missed,Generic He,O,63
+missed,Explicit Marking of Sex,O,24
+wrong_category,Masculine Coded,Feminine Coded,15
+spurious,O,Generic He,11
+wrong_category,Feminine Coded,Masculine Coded,10
+spurious,O,Generic She,9
+spurious,O,Explicit Marking of Sex,6
+missed,Generic She,O,5
+wrong_category,Generic He,Feminine Coded,2
+wrong_category,Explicit Marking of Sex,Generic He,2
+wrong_category,Feminine Coded,Explicit Marking of Sex,1
+wrong_category,Explicit Marking of Sex,Masculine Coded,1
+wrong_category,Masculine Coded,Explicit Marking of Sex,1

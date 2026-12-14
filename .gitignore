@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+upstream/
+splits/
+results/
+*.csv.gz
+
+private/
+*.aux
+*.log
+*.out

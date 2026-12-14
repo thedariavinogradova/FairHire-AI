@@ -1,0 +1,5 @@
+# CUDA-compatible torch must be installed separately (see README).
+transformers==4.57.1
+protobuf==7.37.0
+sentencepiece
+accelerate
