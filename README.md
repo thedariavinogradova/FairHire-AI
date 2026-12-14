@@ -67,3 +67,17 @@ In Colab: `from IPython.display import HTML, display; display(HTML(filename='pri
 
 ## Data, references and limitations
 JABD v2.0: https://doi.org/10.5281/zenodo.21828061 — Bórquez, Mendoza, Lavagnino and Valdés. Upstream code: https://github.com/marcelomendoza/jabd. Prior model: https://huggingface.co/mborquez/albert-base-v2-jabd-bias-ner. Do not use the system to screen, rank, score or reject people. An unflagged word is not proof of neutrality. The annotation scheme and historical domain limit generalization.
+
+## Report and figures
+The editable report draft is in [report/main.tex](report/main.tex); the initial research plan is archived separately and is not the final protocol. The recorded aggregate tables are in [results/](results/), and the neural training settings extracted from the archived validation logs are in [training_config.json](results/training_config.json). See [ALBERT follow-up](results/albert_followup.md) for the later demo and error analysis. The draft predates that follow-up and still requires author, affiliation, repository URL and course-template verification.
+
+Original binary figures, compiled PDF, full run logs and environment snapshot are retained in the separate local submission archive. To regenerate all six PNG figures from the recorded data without training models:
+
+```bash
+pip install matplotlib pandas
+python report/make_figures.py
+cd report
+pdflatex main.tex
+pdflatex main.tex
+```
+The regenerated figures need not be byte-identical to the original Colab graphics. The repository stays research-only; do not commit private contexts, data or model weights.

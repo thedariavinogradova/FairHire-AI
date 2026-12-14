@@ -1,0 +1,85 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=22mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,booktabs,graphicx,amsmath,hyperref,microtype}
+\usepackage{caption}
+\hypersetup{colorlinks=true,urlcolor=blue,citecolor=blue,linkcolor=black}
+\setlength{\parindent}{0pt}\setlength{\parskip}{4pt}
+\title{\textbf{Beyond Keywords: Context-Aware Detection of Explicit and Implicit Gender Bias in Job Advertisements}\\\large FairHire AI --- Final NLP Project}
+\author{[Author name] \\ {}[Course / affiliation]}
+\date{December 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+Gender-coded language in recruitment advertisements may affect perceived belonging and job appeal. We study token-level detection of five gender-related categories using JABD v2.0. Seven approaches are evaluated on advertisement-disjoint partitions: a training-derived lexicon, two logistic regression baselines, ALBERT, DeBERTa-v3, and two capped class-weighted variants of DeBERTa. Standard DeBERTa achieves the highest validation macro-F1 (70.47\%) and test macro-F1 (67.08\%) among the evaluated systems. Controlled weighting does not improve macro-F1, although one variant increases macro-recall. Implicit categories remain considerably harder to detect than explicit categories. Results demonstrate the importance of strong lexical baselines and cautious interpretation of class weighting; they do not establish state of the art or legal discrimination.
+\end{abstract}
+\section{Introduction}
+Job advertisements are an early point of contact between employers and applicants. Language associated with gender stereotypes can shape the perceived inclusiveness of a role \cite{gaucher}. Automated writing assistance could flag potentially exclusionary phrasing for human review, but a word in isolation is not proof of discriminatory intent. We ask whether context-sensitive models improve on a training-derived lexical baseline, and whether capped weighting of rare BIO labels improves detection. Our contributions are a common evaluation protocol for seven systems, two controlled loss variants, and a category-level evaluation of their limitations. We hypothesize that contextual representations and moderate weighting improve detection; the two claims are evaluated separately.
+\section{Related Work}
+Gaucher et al. \cite{gaucher} found that masculine-coded wording was more common in male-dominated occupations and experimentally linked such wording to reduced job appeal among women. Mihaljevi\'c et al. \cite{mih} compared four writing-assistance products on approximately 160,000 German advertisements; their divergent outputs illustrate the difficulty of translating social-science constructs into automated rules. Frissen et al. \cite{frissen} combined linguistic features and embeddings with classifiers on a separately annotated EMSCAD corpus. Random Forest with FastText led their ten-fold comparison; a BERT-based Random Forest achieved F1 0.98544 in their initial holdout experiment. The annotation scheme and evaluation protocol differ from ours, so this is not a comparable benchmark.
+
+JABD \cite{jabd} provides token-level human-reviewed labels. Its associated ALBERT model card \cite{card} reports token micro-F1 of 59.27 $\pm$ 0.86 across 12 bias categories and three seeds. The repository documents a changed split relative to that experiment; we therefore train our own ALBERT under the five-category protocol rather than comparing absolute scores directly. ALBERT uses parameter-sharing and factorized embeddings \cite{albert}; DeBERTa-v3 builds on disentangled attention and replaced-token pretraining \cite{deberta}.
+\newpage
+\section{Dataset and task}
+JABD v2.0 contains 14,960 annotated phrases from 8,993 English-language advertisements originally collected in EMSCAD (2012--2014). We use the released annotation layer, not newly collected postings. The tokens are lowercased and lemmatized; labels use BIO (beginning, inside, outside). We restrict the 12 original categories to the five gender categories, mapping other categories to O (outside the task, not necessarily neutral). The model predicts one of 11 BIO labels per original token.
+\begin{table}[h]\centering\small
+\begin{tabular}{lrr}\toprule Partition & Advertisements (documented) & Phrases \\\midrule Train & 7,195 & 12,048 \\ Validation & 899 & 1,498 \\ Test & 899 & 1,414 \\\bottomrule\end{tabular}
+\caption{Canonical v2 partitions grouped by advertisement. The supplied scripts assert no overlapping job or phrase identifiers.}\end{table}
+\begin{center}\includegraphics[width=.90\linewidth]{figures/gender_bias_distribution.png}\captionof{figure}{Exploratory counts of gender-category BIO beginning labels across the corpus (supplied experiment figure).}\end{center}
+The distribution is highly imbalanced, with coded language dominating the annotated spans. JABD documentation describes lexicon-assisted preannotation and varying levels of human review: 13,244 single-review phrases, 1,323 consolidated reviews, 243 confirmed preannotations and 150 expert reference phrases. The strong lexical signal may therefore reflect annotation procedure as well as the language itself. The test data were not used for model selection, but initial descriptive exploration used the entire corpus. The released dataset restricts use for decisions about individuals; the research targets advertisement wording only.
+\section{Methodology}
+\textbf{Lexical and classical baselines.} Train Lexicon memorizes the majority BIO label of each lowercased training token; unseen tokens default to O. Logistic Regression uses sparse features consisting of the word, three-character prefix/suffix, capped length, and the two neighboring tokens on each side. Both ordinary and inverse-frequency balanced class weighting are evaluated (SAGA solver, maximum 300 iterations, seed 123). Features and labels are learned on train only.
+\newpage
+\textbf{Transformer baselines.} ALBERT-base-v2 and DeBERTa-v3-base are fine-tuned with a token classification head. Only the first subword per original token contributes to supervision. Special tokens, padding and subsequent subwords are ignored; long sequences are recursively split rather than truncated, and alignment is asserted. Both use three epochs, learning rate $2\times10^{-5}$, weight decay 0.01, FP16 on Tesla T4, seed 123, and maximum sequence length 512. Batch size is 16 for ALBERT and 8 for DeBERTa and its variants. Checkpoint selection uses validation macro-F1; the saved best weights are evaluated on test. ALBERT used Transformers 5.24.1, whereas DeBERTa variants used 4.57.1. The archived training script reflects the latter environment (warmup ratio 0.1); the ALBERT run used the earlier warmup-steps parameter after a compatibility fix. Exact ALBERT scheduler behavior was not logged.
+
+\textbf{Proposed method: capped class-weighted loss (CCWL).} Let $n_c$ be the frequency of BIO label $c$ on train and $r=\max_{c\ne O} n_c$. Define
+\[
+w_O=1,\qquad w_c=\min\{M,\ a(r/\max(n_c,1))^{\gamma}\}\quad(c\ne O).
+\]
+For supervised positions $S$, the weighted cross-entropy implemented in PyTorch is
+\[
+\mathcal L=-\frac{\sum_{i\in S}w_{y_i}\log p_\theta(y_i\mid x)}{\sum_{i\in S} w_{y_i}}.
+\]
+FairHire v1 uses $(a,\gamma,M)=(1.15,0.5,2.0)$ and v2 uses $(1.05,0.25,1.3)$. We hold the DeBERTa encoder, seed, batch size and training settings fixed. The second variant was selected for experimentation after observing v1 validation results, not test results. This is an empirical adaptation of class weighting, not a claim of a novel loss family.
+
+\textbf{Metrics.} We collapse BIO prefixes for token scores and compute macro-F1 over the five gender classes; O is excluded from averaging but errors involving O count. Micro-F1 pools the same classes. Implicit F1 averages the masculine and feminine coded classes only. Exact span micro-F1 requires both boundaries and category to match. Reported precision and recall are macro-averaged. All results are single-seed point estimates.
+\section{Results}
+\begin{table}[h]\centering\small
+\begin{tabular}{lrrrrr}\toprule Model & Val macro & Test macro & Test micro & Implicit & Span \\\midrule
+DeBERTa & 70.47 & \textbf{67.08} & \textbf{55.28} & \textbf{53.34} & \textbf{59.74} \\
+FairHire v1 & 70.26 & 66.96 & 54.83 & 52.88 & 59.05 \\
+FairHire v2 & 70.03 & 67.05 & 55.19 & 53.25 & 59.47 \\
+Train Lexicon & 69.56 & 66.43 & 55.00 & 53.05 & 59.12 \\
+ALBERT & 69.47 & 65.96 & 52.69 & 50.21 & 57.60 \\
+Context LogReg & 69.47 & 65.18 & 51.73 & 49.20 & 56.89 \\
+Balanced LogReg & 8.73 & 9.14 & 11.77 & 13.82 & 6.22 \\\bottomrule\end{tabular}
+\caption{F1 scores (\%) from the archived validation and test JSON/CSV files. Bold denotes the best test result per metric.}\end{table}
+DeBERTa was selected before test evaluation using validation macro-F1. On test it exceeds the lexicon by 0.65 percentage points and ALBERT by 1.13 points (computed from unrounded scores). The lexicon is nevertheless competitive. On validation it slightly outperforms DeBERTa on implicit F1; on test DeBERTa's advantage is only 0.29 points. These are descriptive differences, not statistical significance claims.
+\newpage
+\section{Ablation and error analysis}
+\begin{table}[h]\centering\small
+\begin{tabular}{lrrrr}\toprule DeBERTa variant & Macro P & Macro R & Macro F1 & Span F1 \\\midrule Unweighted & 78.07 & 60.11 & 67.08 & 59.74 \\ CCWL v1 & 76.40 & 60.79 & 66.96 & 59.05 \\ CCWL v2 & 77.51 & 60.33 & 67.05 & 59.47 \\\bottomrule\end{tabular}\caption{Test ablation (\%).}\end{table}
+V1 increases recall by 0.67 points while sacrificing 1.67 points of precision; v2 reduces that trade-off but does not exceed unweighted macro-F1. Full balancing in logistic regression yields macro precision 4.98\% and recall 71.78\%, consistent with severe overprediction of minority labels. Moderate weighting is less destructive, but the hypothesized F1 gain is unsupported.
+\begin{table}[h]\centering\small
+\begin{tabular}{lrrrr}\toprule Category & Precision & Recall & F1 & Gold tokens \\\midrule Masculine Coded & 68.19 & 41.39 & 51.51 & 1,440 \\ Feminine Coded & 65.41 & 47.69 & 55.16 & 1,019 \\ Explicit Marking of Sex & 87.67 & 69.57 & 77.58 & 92 \\ Generic He & 86.75 & 52.55 & 65.45 & 137 \\ Generic She & 82.35 & 89.36 & 85.71 & 47 \\\bottomrule\end{tabular}\caption{Selected model: DeBERTa category-level test scores (\%) and support.}\end{table}
+\begin{center}\includegraphics[width=\linewidth]{figures/test_per_class_heatmap.png}\captionof{figure}{Category-level test F1 across the seven approaches.}\end{center}
+The two coded categories account for 2,459 of 2,735 gold gender tokens; recall below 48\% in both categories indicates many missed annotations. Generic She has the highest F1 but only 47 gold tokens, so estimates are sensitive to small changes. Exact span F1 additionally penalizes boundary errors not captured by category-only token scores. Aggregate metrics alone cannot identify individual false positives or their causes; no qualitative test predictions were supplied. A separate local error-extraction script is provided for subsequent human inspection, without retuning on test.
+\newpage
+\section{Limitations and ethical considerations}
+The experiments use one random seed and no confidence intervals. The small differences between DeBERTa and the weighted variants may reflect training variability. ALBERT uses a different library version and batch size, limiting strict architecture-only attribution. The original annotation scheme includes lexical preannotation; high lexical performance may reflect this procedure. The data are historical, English-only, lemmatized and lowercased, and do not establish generalization to contemporary raw job advertisements or other languages. Mapping non-gender labels to O narrows the task; an O prediction is not a guarantee of inclusiveness. No applicant outcomes, causal fairness effects, legal judgments or independent expert assessment of predictions are measured. The intended use is voluntary human review of wording, never applicant ranking, screening or automated hiring decisions.
+
+The published JABD model-card scores concern a different category set and split. A direct state-of-the-art comparison is therefore unavailable, and no global SotA claim is made. Future work should evaluate multiple seeds, confidence intervals clustered by job ID, context-sensitive annotation, and an independently annotated contemporary dataset. A practical writing assistant must validate its preprocessing and language coverage before deployment.
+\section{Conclusion}
+This project provides a reproducible comparison of seven systems for five categories of gender-related language on JABD. The best validation-selected model, ordinary DeBERTa-v3, obtains 67.08\% test macro-F1 and 59.74\% exact span F1. Capped loss weighting provides a measurable precision--recall trade-off but fails to improve the main metric. Strong lexical performance and low recall for coded language motivate further work on annotation and context rather than stronger balancing alone.
+\section*{Reproducibility and availability}
+Code, experimental configurations, aggregate metrics and figures accompany this report. Dataset version: JABD v2.0; recorded upstream commit \texttt{d61461f769217332438f0d3d8fd1933584ee5fe4}. Raw data and model weights are not redistributed. Repository URL: [insert public repository URL before submission].
+\begin{thebibliography}{9}\small
+\bibitem{gaucher} D. Gaucher, J. Friesen, A. C. Kay. Evidence that gendered wording in job advertisements exists and sustains gender inequality. \emph{JPSP}, 101(1), 109--128, 2011. \href{https://doi.org/10.1037/a0022530}{doi:10.1037/a0022530}.
+\bibitem{mih} H. Mihaljevi\'c, I. M\"uller, K. Dill, A. Yollu-Tok. Towards gender-inclusive job postings: A data-driven comparison of augmented writing technologies. \emph{PLOS ONE}, 17, e0274312, 2022. \href{https://doi.org/10.1371/journal.pone.0274312}{doi:10.1371/journal.pone.0274312}.
+\bibitem{frissen} R. Frissen, K. J. Adebayo, R. Nanda. A machine learning approach to recognize bias and discrimination in job advertisements. \emph{AI \& Society}, 38, 1025--1038, 2023. \href{https://doi.org/10.1007/s00146-022-01574-0}{doi:10.1007/s00146-022-01574-0}.
+\bibitem{jabd} M. B\'orquez, M. Mendoza, V. Lavagnino, G. Vald\'es. JABD --- Job Advertisements Bias Dataset, v2.0. Zenodo, 2026. \href{https://doi.org/10.5281/zenodo.21828061}{doi:10.5281/zenodo.21828061}. \href{https://github.com/marcelomendoza/jabd}{Dataset repository}.
+\bibitem{card} M. B\'orquez. ALBERT-base fine-tuned on JABD for bias detection. \href{https://huggingface.co/mborquez/albert-base-v2-jabd-bias-ner}{Hugging Face model card}, accessed December 2026.
+\bibitem{albert} Z. Lan et al. ALBERT: A lite BERT for self-supervised learning of language representations. ICLR, 2020. \href{https://arxiv.org/abs/1909.11942}{arXiv:1909.11942}.
+\bibitem{deberta} P. He, J. Gao, W. Chen. DeBERTaV3: Improving DeBERTa using ELECTRA-style pre-training with gradient-disentangled embedding sharing. ICLR, 2023. \href{https://arxiv.org/abs/2111.09543}{arXiv:2111.09543}.
+\end{thebibliography}
+\end{document}
